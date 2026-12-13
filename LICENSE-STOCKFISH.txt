@@ -1,0 +1,9 @@
+Stockfish is distributed under the GNU General Public License, version 3.
+The Stockfish source code and license are available at:
+https://github.com/official-stockfish/Stockfish
+
+The Android engine archive used by the build workflow is maintained by
+Chess Engines for Android:
+https://sourceforge.net/projects/chess-engines-for-android/
+
+This project is a preview and does not claim authorship of Stockfish.

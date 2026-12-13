@@ -1,0 +1,58 @@
+name: Build Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Download Android Stockfish engine
+        run: |
+          mkdir -p app/src/main/assets
+          curl -L --fail --retry 3 \
+            'https://sourceforge.net/projects/chess-engines-for-android/files/Stockfish_261208_embedded.zip/download' \
+            -o /tmp/stockfish.zip
+          mkdir -p /tmp/sf
+          unzip -q /tmp/stockfish.zip -d /tmp/sf
+          echo "Archive contents:"
+          find /tmp/sf -maxdepth 5 -type f | head -80
+          ENGINE="$(find /tmp/sf -type f | grep -E 'arm64-v8a' | grep -Ei 'stockfish|sf_' | head -1 || true)"
+          if [ -z "$ENGINE" ]; then
+            ENGINE="$(find /tmp/sf -type f -iname '*stockfish*' | head -1 || true)"
+          fi
+          if [ -z "$ENGINE" ]; then
+            echo "Could not locate Stockfish executable in archive"
+            exit 1
+          fi
+          cp "$ENGINE" app/src/main/assets/stockfish
+          chmod +x app/src/main/assets/stockfish
+      - name: Package engine on first build
+        run: |
+          python3 - <<'PY'
+          p='app/src/main/java/com/example/floatingchess/StockfishEngine.kt'
+          s=open(p).read()
+          s=s.replace('val engineFile = File(context.filesDir, "stockfish")\n            if (!engineFile.exists()) return "Stockfish engine is missing from this build."',
+          '''val engineFile = File(context.filesDir, "stockfish")
+            if (!engineFile.exists()) {
+                context.assets.open("stockfish").use { input -> engineFile.outputStream().use { input.copyTo(it) } }
+            }''')
+          open(p,'w').write(s)
+          PY
+      - name: Build debug APK
+        run: gradle assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: floating-chess-analyzer-apk
+          path: app/build/outputs/apk/debug/*.apk
